@@ -38,19 +38,19 @@ bool ReverbProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 void ReverbProcessor::prepareToPlay (double newSampleRate, int samplesPerBlock)
 {
     // Initialse L & R delay lines
-    for (size_t i = 0; i < delayLines.size(); i++)
+    for (size_t i = 0; i < combFilters.size(); i++)
     {
-        for (size_t j = 0; j < delayLines[i].size(); j++)
+        for (size_t j = 0; j < combFilters[i].size(); j++)
         {
-            auto& dl = delayLines[i][j];
-            dl.Init (newSampleRate, 1.0f);
+            auto& dl = combFilters[i][j];
+            dl.Init (newSampleRate, 0.5f, 1.0f);
             if (j == 0)
             {
-                dl.SetDelay((50.f / 1000.f) * newSampleRate); // 50ms to seconds * sr
+                dl.SetDelay(50.f / 1000); // 50ms
             }
             else if (j == 1)
             {
-                dl.SetDelay((30.9f / 1000.f) * newSampleRate); // 30.9ms to seconds * sr
+                dl.SetDelay(30.9f / 1000); // 30.9ms
             }
             else
             {
@@ -87,8 +87,8 @@ void ReverbProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             float* data = buffer.getWritePointer(ch);
             const float dry = data[i];
             float wet = 0.f;
-            auto& delayLinesChannel = delayLines[ch];
-            for (auto &dl : delayLinesChannel)
+            auto& combFiltersChannel = combFilters[ch];
+            for (auto &dl : combFiltersChannel)
             {
                 wet += dl.Process(dry);
             }

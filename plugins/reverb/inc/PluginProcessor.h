@@ -4,7 +4,7 @@
 #include <array>
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <walker/delay_line/DelayLine.h>
+#include <walker/comb_filter/CombFilter.h>
 #include <walker/lfo/Lfo.h>
 
 class ReverbProcessor : public juce::AudioProcessor
@@ -37,7 +37,7 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
 private:
-    std::array<std::array<walker::delay_line::DelayLine, 2>, 2> delayLines;
+    std::array<std::array<walker::comb_filter::CombFilter, 2>, 2> combFilters;
 
     float sampleRate    = 44100.0f;
 
