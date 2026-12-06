@@ -1,3 +1,3 @@
 walker_add_plugin(
     PLUGIN_CODE Wcho
-    LINK walker::delay_line walker::lfo walker::utils walker::ui)
+    LINK walker::ff_comb_filter walker::lfo walker::utils walker::ui)

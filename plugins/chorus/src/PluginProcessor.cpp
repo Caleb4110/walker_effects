@@ -17,7 +17,7 @@ ChorusProcessor::ChorusProcessor()
       apvts (*this, nullptr, "PARAMS", createParameters())
 {
     baseDelayMs = apvts.getRawParameterValue("delayms");
-    depthMs     = apvts.getRawParameterValue("depthms");
+    lfoDepthMs  = apvts.getRawParameterValue("depthms");
     lfoRateHz   = apvts.getRawParameterValue("ratehz");
     rawLayers   = apvts.getRawParameterValue("layers"); // is an int, but raw is float
     mix         = apvts.getRawParameterValue("mix");
@@ -56,14 +56,19 @@ bool ChorusProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void ChorusProcessor::prepareToPlay (double newSampleRate, int)
 {
+    size_t numInputChannels  = (size_t) getTotalNumInputChannels();
+
     sampleRate = static_cast<float> (newSampleRate);
 
-    // Initialse L & R delay lines
-    for (size_t i = 0; i < delayLines.size(); i++)
+    // Add a bank of comb filters per channel
+    combFilters.resize(numInputChannels);
+
+    // Initialse all comb filters
+    for (size_t i = 0; i < combFilters.size(); i++)
     {
-        for (auto& dl : delayLines[i])
+        for (auto& cf : combFilters[i])
         {
-            dl.Init (sampleRate, 1.0f);
+            cf.Init (sampleRate, 0.3f);
         }
     }
 
@@ -77,13 +82,13 @@ void ChorusProcessor::prepareToPlay (double newSampleRate, int)
 
     // Reset smoothed values and set ramp time (s)
     sBaseDelayMs.reset (newSampleRate, 0.08);
-    sDepthMs    .reset (newSampleRate, 0.05);
+    sLfoDepthMs .reset (newSampleRate, 0.05);
     sLfoRateMs  .reset (newSampleRate, 0.03);
     sMix        .reset (newSampleRate, 0.05);
 
     // Set the smoothed value's targets
     sBaseDelayMs.setCurrentAndTargetValue (baseDelayMs->load());
-    sDepthMs    .setCurrentAndTargetValue (depthMs->load());
+    sLfoDepthMs .setCurrentAndTargetValue (lfoDepthMs->load());
     sLfoRateMs  .setCurrentAndTargetValue (lfoRateHz->load());
     sMix        .setCurrentAndTargetValue (mix->load());
 }
@@ -94,26 +99,23 @@ void ChorusProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
     const int numSamples    = buffer.getNumSamples();
     const int numChannels   = buffer.getNumChannels();
+    const int maxLayers     = (int) juce::jmin(lfos.size(), combFilters[0].size());
+    const int layers        = juce::jlimit(1, maxLayers, juce::roundToInt(rawLayers->load()));
 
     // Update target values
     sBaseDelayMs.setTargetValue(baseDelayMs->load());
-    sDepthMs    .setTargetValue(depthMs->load());
+    sLfoDepthMs .setTargetValue(lfoDepthMs->load());
     sLfoRateMs  .setTargetValue(lfoRateHz->load());
     sMix        .setTargetValue(mix->load());
-
-
-    const int maxLayers     = (int) juce::jmin(lfos.size(), delayLines[0].size());
-    const int layers        = juce::jlimit(1, maxLayers, juce::roundToInt(rawLayers->load()));
-
 
     std::array<float, 12> mod {}; // NOTE: Must be >= maxLayers
     for (int i = 0; i < numSamples; ++i)
     {
         // Get the next smoothed value per-sample
-        const float baseDelay  = sBaseDelayMs.getNextValue() * 0.001f * sampleRate; // In samples
-        const float depth      = sDepthMs    .getNextValue() * 0.001f * sampleRate; // In samples
-        const float rawRate    = sLfoRateMs  .getNextValue();
-        const float rawMix     = sMix        .getNextValue();
+        const float baseDelayMs = sBaseDelayMs.getNextValue();
+        const float depth       = sLfoDepthMs .getNextValue();
+        const float rawRate     = sLfoRateMs  .getNextValue();
+        const float rawMix      = sMix        .getNextValue();
 
         // Update LFO rates per-sample since rate is smoothed
         // And advance each LFO once per sample
@@ -123,23 +125,33 @@ void ChorusProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             mod[(size_t)j] = lfos[(size_t)j].NextSin();
         }
 
+        // Update the comb filter gains
+        for (auto& channel : combFilters)
+        {
+            for (auto& cf : channel)
+            {
+                cf.SetGain(rawMix);
+            }
+        }
+
         for (int ch = 0; ch < numChannels; ++ch)
         {
             float* data = buffer.getWritePointer(ch);
             const float sign = (ch == 0) ? 1.f : -1.f; // R channel is mirrored
 
             const float dry = data[i];
-            float allWet = 0.f;
+            float out = 0.f;
 
             for (int j = 0; j < layers; j++)
             {
-                auto& dl = delayLines[(size_t)ch][(size_t)j];
-                dl.SetDelay(baseDelay + depth * sign * mod[(size_t)j]);
-                allWet += dl.Process(dry);
+                auto& cf = combFilters[(size_t)ch][(size_t)j];
+                cf.SetDelay((baseDelayMs / 1000.f) + ((depth / 1000.f) * sign * mod[(size_t)j]));
+
+                out += cf.Process(dry);
             }
 
-            allWet /= (float) layers; // Normalise to number of layers
-            data[i] = (dry * (1.f - rawMix)) + (allWet * rawMix);
+            out /= (float) layers; // Normalise to number of layers
+            data[i] = out;
         }
     }
 }

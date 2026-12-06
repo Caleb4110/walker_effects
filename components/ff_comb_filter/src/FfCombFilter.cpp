@@ -11,7 +11,7 @@ void FfCombFilter::Init(float _sampleRate, float _maxDelaySeconds)
     delayLine.Init(_sampleRate, _maxDelaySeconds);
 
     // Set to 0 in init
-    feedback    = 0;
+    gain    = 0;
 }
 
 void FfCombFilter::SetDelay(float _delaySeconds)

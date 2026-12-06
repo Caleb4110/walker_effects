@@ -3,7 +3,7 @@
 #include <array>
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <walker/delay_line/DelayLine.h>
+#include <walker/ff_comb_filter/FfCombFilter.h>
 #include <walker/lfo/Lfo.h>
 
 class ChorusProcessor : public juce::AudioProcessor
@@ -36,23 +36,23 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
 private:
-    std::array<std::array<walker::delay_line::DelayLine, 5>, 2>     delayLines; // 3 delay lines for each channel
-    std::array<walker::lfo::Lfo, 5>                                 lfos; // 5 individual lfos for each pair of delay lines
-    std::array<float, 5>                                            lfoDetunes;
+    std::vector<std::array<walker::ff_comb_filter::FfCombFilter, 5>>    combFilters; // 5 comb filters for each channel
+    std::array<walker::lfo::Lfo, 5>                                     lfos;        // 5 individual lfos for each channel pair of delay lines
+    std::array<float, 5>                                                lfoDetunes;  // 5 individual detunes for each lfo
 
     float sampleRate    = 44100.0f;
 
     // APVTS values
-    std::atomic<float>* baseDelayMs = nullptr; // 20.0f initial
-    std::atomic<float>* depthMs     = nullptr; // 4.0f initial
-    std::atomic<float>* lfoRateHz   = nullptr; // 0.5f initial
-    std::atomic<float>* rawLayers   = nullptr; // 1    initial
-    std::atomic<float>* mix         = nullptr; // 0.5f initial
+    std::atomic<float>* baseDelayMs = nullptr;
+    std::atomic<float>* lfoDepthMs  = nullptr;
+    std::atomic<float>* lfoRateHz   = nullptr;
+    std::atomic<float>* rawLayers   = nullptr;
+    std::atomic<float>* mix         = nullptr;
 
     // Smoothed values - These are what we use in code to avoid pops
     //                   and crackles when changing values
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>           sBaseDelayMs;
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>           sDepthMs;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>           sLfoDepthMs;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative>   sLfoRateMs;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>           sMix;
 
